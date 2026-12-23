@@ -1,0 +1,50 @@
+/* Plaza Mayor: stories and articles. The texts are in read-a1.js to read-c2.js, the word meanings in glossary.js. */
+(function(){
+'use strict';
+const {$,$$,el,btn,esc,store,speak,hush,shuffle,byId,exercise,party,bump}=window.PM,LIST=window.PM_LIST||[],GL=window.PM_GLOSS||{},NAME={a1:'Sevilla',a2:'Valencia',b1:'Barcelona',b2:'Granada',c1:'Madrid',c2:'Consuegra'},LV=Object.keys(NAME);
+const list=$('#rlist');if(!list)return;
+const box=$('#story'),pop=$('#pop'),M=Object.fromEntries(LIST.map(x=>[x.id,x]));
+let rd=store.get('read',{}),o=Object.assign({lv:'',k:''},store.get('rfil',{})),on=null,played=null,want='';
+const nDone=x=>(rd[x.id]||[]).filter(Boolean).length,isRead=x=>nDone(x)>=3,mins=x=>Math.max(1,Math.round(x.w/(x.lv<'b'?90:x.lv<'c'?130:160)));
+if(!o.lv){const p=store.get('prog',{});let b='a1';Object.keys(p).forEach(i=>{if(byId[i]&&byId[i].lv>b&&(p[i]||[]).filter(Boolean).length>2)b=byId[i].lv;});o.lv=b;}
+
+/* ---------- the list ---------- */
+function filters(){const f=$('#rfil');f.textContent='';const g=el('div','seg big');g.setAttribute('role','group');g.setAttribute('aria-label','Level');LV.concat('all').forEach(l=>{const b=btn('',l==='all'?'All':l.toUpperCase(),()=>{o.lv=l;show();});b.setAttribute('aria-pressed',o.lv===l);g.append(b);});
+ const n=LIST.filter(isRead).length;f.append(g,el('p','rcount',n?n+' of '+LIST.length+' read. A text counts as read after three of its exercises.':'Finish three exercises after a text and it gets its stamp.'));}
+function show(){store.set('rfil',o);filters();list.textContent='';(o.lv==='all'?LV:[o.lv]).forEach(lv=>{const s=el('div','srow lv-'+lv),p=el('div','sth p-'+lv),r=el('div','rcol');p.append($('#ps-'+lv).content.cloneNode(true),el('b','',lv.toUpperCase()));
+  [['s','Stories'],['a','Articles']].forEach(([k,t])=>{r.append(el('h2','',t));const u=el('ul',k==='a'?'arts':'');LIST.filter(x=>x.lv===lv&&x.k===k).forEach(x=>{const li=el('li',isRead(x)?'read':'');li.innerHTML='<a href="#'+x.id+'" lang="es">'+esc(x.t)+'</a><p><b>'+esc(x.city)+'</b>, '+mins(x)+' min. '+esc(x.blurb)+'</p>'+(isRead(x)?'<span class="stamp" title="You have read this">Leído</span>':'');u.append(li);});r.append(u);});s.append(p,r);list.append(s);});}
+
+/* ---------- one text ---------- */
+const WD=/[A-Za-zÁÉÍÓÚÜÑáéíóúüñª]+(?:-[A-Za-zÁÉÍÓÚáéíóúñ]+)*/g;
+const word=(w,g)=>{g=g||GL[w.toLowerCase()];return g?'<span class="w" data-g="'+esc(g).replace(/"/g,'&quot;')+'">'+esc(w)+'</span>':esc(w);};
+const words=t=>{let r='',i=0;for(const m of t.matchAll(WD)){r+=esc(t.slice(i,m.index))+word(m[0]);i=m.index+m[0].length;}return r+esc(t.slice(i));};
+const para=t=>{let r='',i=0;for(const m of t.matchAll(/\{(.):([^{}|]*)(?:\|([^{}|]*))?(?:\|([^{}|]*))?\}/g)){r+=words(t.slice(i,m.index));const[a,k,x,why,g]=m,q=s=>esc(s||'').replace(/"/g,'&quot;');r+=k==='_'?word(x,g):'<mark class="w g" tabindex="0" data-t="'+k+'" data-g="'+q(g||GL[x.toLowerCase()]||'')+'" data-why="'+q(why)+'">'+esc(x)+'</mark>';i=m.index+a.length;}return r+words(t.slice(i));};
+const close=()=>{pop.hidden=true;if(on)on.classList.remove('on');on=null;};
+const tell=w=>{if(w===on){close();return;}close();on=w;w.classList.add('on');pop.innerHTML='<b lang="es">'+esc(w.textContent)+'</b> '+esc(w.dataset.g)+(w.dataset.why&&!w.classList.contains('mute')?'<p>'+esc(w.dataset.why)+'</p>':'');if(PM.SYN_OK()){const s=btn('psay','',()=>speak(w.textContent,s));s.setAttribute('aria-label','Listen to this word');pop.prepend(s);}
+ /* save a single word, with its sentence, in My saved words */
+ const t=w.textContent.trim(),g=w.dataset.g||'';if(g&&!/\s/.test(t)&&!/\(a (name|place)\)/.test(g)){const es=/^[A-ZÁÉÍÓÚÑ]/.test(t)&&w.previousSibling&&/[.!?¿¡–“]\s*$/.test(w.previousSibling.textContent||'')||!w.previousSibling?t.toLowerCase():t,L=()=>store.get('myv',[]),has=()=>L().some(v=>PM.norm(v.es)===PM.norm(es)),p=w.closest('p'),sen=p?(p.textContent.match(/[^.!?…]*[.!?…]+["”’]?/g)||[p.textContent]).map(z=>z.trim()).find(z=>z.includes(t))||'':'',lv=(box.className.match(/lv-(\w\w)/)||[])[1]||'a1';
+  const b=btn('psave','',()=>{let M=L();if(has())M=M.filter(v=>PM.norm(v.es)!==PM.norm(es));else M.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),es,en:g.split(';')[0],x:sen.length<170?sen.replace(/^[–“"]\s*/,''):'',lv});store.set('myv',M);st();}),st=()=>{const on=has();b.textContent=on?'Saved':'Save';b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',(on?'Take off my words: ':'Save in my words: ')+es);};st();pop.append(b);}
+ pop.hidden=false;const r=w.getClientRects()[0],pw=pop.offsetWidth,x=Math.max(8,Math.min(r.left+r.width/2-pw/2,innerWidth-pw-8));let y=r.bottom+8;if(y+pop.offsetHeight>innerHeight)y=r.top-pop.offsetHeight-8;pop.style.left=x+scrollX+'px';pop.style.top=y+scrollY+'px';};
+const cursor=g=>{const p=g.closest('.part');$$('.cur',p).forEach(x=>x.classList.remove('cur'));g.classList.add('cur');};
+const bank=p=>{const b=$('.bank',p);b.textContent='';const gs=$$('mark.gap',p);b.hidden=!gs.length;if(!gs.length)return;cursor(gs[0]);shuffle(gs.map(g=>g.textContent)).forEach(t=>{const c=btn('o',esc(t),()=>{const g=$('.cur',p);if(!g)return;if(g.textContent===t){g.classList.remove('gap','cur');g.classList.add('ok');c.remove();const nx=$$('mark.gap',p);if(nx.length)cursor(nx.find(z=>g.compareDocumentPosition(z)&4)||nx[0]);else{b.innerHTML='<b>This part is complete.</b>';bump();}}else{c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');}});c.lang='es';b.append(c);});};
+const gapify=()=>{const gap=$('[data-m=gap]',box).getAttribute('aria-pressed')==='true';$$('.part',box).forEach(p=>{let n=0;$$('mark.g',p).forEach(m=>{const kb=$('.kb[data-k="'+m.dataset.t+'"]',box),act=kb&&kb.getAttribute('aria-pressed')==='true';m.classList.toggle('mute',!act);m.classList.remove('ok','cur');m.classList.toggle('gap',!!(gap&&act&&n<8));if(gap&&act)n++;});bank(p);});};
+function load(lv,f){if((window.PM_READ||{})[want])return f();const id='rs-'+lv;let s=document.getElementById(id);if(!s){s=document.createElement('script');s.id=id;s.src='read-'+lv+'.js';document.body.append(s);s.onerror=()=>{s.remove();box.innerHTML='<div class="wrap"><p>The text could not be loaded. Check that read-'+lv+'.js is in the same folder.</p><p><a href="#">Back to the list</a></p></div>';};}s.addEventListener('load',f);}
+function open(){close();hush();const id=decodeURIComponent(location.hash.slice(1)),x=M[id];$('#slist').hidden=!!x;box.hidden=!x;box.textContent='';want=id;
+ if(!x){document.title='Stories and articles: Plaza Mayor';if(LV.includes(id))o.lv=id;show();scrollTo(0,0);return;}
+ box.className='story lv-'+x.lv;box.innerHTML='<div class="wrap st"><p>One moment…</p></div>';scrollTo(0,0);load(x.lv,()=>{if(want===id)draw(x,PM_READ[id]);});}
+function draw(x,T){document.title=x.t+': Plaza Mayor';o.lv=o.lv==='all'?'all':x.lv;store.set('rfil',o);
+ const sib=LIST.filter(y=>y.lv===x.lv),i=sib.indexOf(x),nx=sib[i+1]||LIST[LIST.indexOf(x)+1]||null;
+ let h='<div class="wrap st"><p class="crumb"><a href="#'+x.lv+'">All '+x.lv.toUpperCase()+' texts</a></p><h1 lang="es">'+esc(x.t)+'</h1><p class="sub">'+esc(x.en)+'. '+(x.k==='a'?'Article: ':'')+esc(x.city)+', level '+x.lv.toUpperCase()+', '+x.w+' words, about '+mins(x)+' minutes.</p>';
+ h+='<div class="sbar"><div class="keys" role="group" aria-label="Grammar colours">'+T.types.map(([k,t],n)=>'<button type="button" class="kb h'+n+'" aria-pressed="true" data-k="'+k+'">'+esc(t)+'</button>').join('')+'</div><div class="modes" role="group" aria-label="Mode"><button type="button" data-m="read" aria-pressed="true">Read</button><button type="button" data-m="gap" aria-pressed="false">Fill the gaps</button></div></div>';
+ T.parts.forEach((p,n)=>{h+='<section class="part"><p class="pno">'+(n+1)+' of '+T.parts.length+'</p><div class="ptext" lang="es">'+p.split('\n').map(t=>/^\*+$/.test(t.trim())?'<p class="brk">* * *</p>':'<p>'+para(t)+'</p>').join('')+'</div><div class="ptools"><button class="say big" type="button" data-part aria-label="Listen to part '+(n+1)+'"></button><button type="button" class="link slow">Slowly</button></div><div class="bank" hidden></div></section>';});
+ h+='<section class="exs"><h2>Did you follow it?</h2><p class="exnote">'+T.ex.length+' exercises about the text. Finish three and it gets its stamp.</p></section>';
+ h+='<p class="seealso">Study the grammar in this text: '+x.les.filter(l=>byId[l]).map(l=>'<a href="'+byId[l].lv+'.html#'+l+'">'+esc(byId[l].t)+'</a>').join(', ')+'.</p><nav class="pn" aria-label="Texts"><a href="#'+x.lv+'"><small>Back to</small>All '+x.lv.toUpperCase()+' texts</a>'+(nx?'<a class="nx" href="#'+nx.id+'" lang="es"><small lang="en">Next</small>'+esc(nx.t)+'</a>':'')+'</nav></div>';
+ box.innerHTML=h;const K=T.types.map(t=>t[0]);$$('mark.g',box).forEach(m=>m.classList.add('h'+K.indexOf(m.dataset.t)));
+ const q=$('.exs',box);T.ex.forEach((e,n)=>q.append(exercise(e,'read-'+x.id,n,()=>{const was=isRead(x),r=rd[x.id]||[];r[n]=1;rd[x.id]=r;store.set('read',rd);if(!was&&isRead(x)){const d=el('p','done p-'+x.lv+' new','<span class="stamp">Leído</span> “<span lang="es">'+esc(x.t)+'</span>” is in your collection.');q.append(d);party();}})));
+ $$('.kb',box).forEach(b=>b.addEventListener('click',()=>{b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');gapify();}));$$('[data-m]',box).forEach(b=>b.addEventListener('click',()=>{close();$$('[data-m]',box).forEach(z=>z.setAttribute('aria-pressed',z===b));gapify();}));
+ $$('.slow',box).forEach(b=>b.addEventListener('click',()=>speak($('.ptext',b.closest('.part')).textContent,$('.say',b.parentNode),.65)));
+ scrollTo(0,0);}
+document.addEventListener('click',e=>{const w=e.target.closest&&e.target.closest('.ptext .w');if(!w){if(!e.target.closest('#pop'))close();return;}if(w.classList.contains('gap')){cursor(w);return;}tell(w);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close();if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('mark.g')){e.preventDefault();e.target.click();}});
+addEventListener('hashchange',open);open();
+})();
